@@ -1,0 +1,29 @@
+---
+title: "p8105_hw6_yp2743"
+author: "Yueran Pan"
+date: "2026-12-02"
+output: github_document
+---
+---
+title: "Homework 6"
+author: "Yueran Pan"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(p8105.datasets)
+```
+
+## Problem 1
+
+## Problem 2
+
+```{r inspect_weather}
+data("weather_df")
+
+weather_df |>
+  count(name)
+```
+
+## Problem 3
