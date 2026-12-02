@@ -4,11 +4,6 @@ author: "Yueran Pan"
 date: "2026-12-02"
 output: github_document
 ---
----
-title: "Homework 6"
-author: "Yueran Pan"
-output: github_document
----
 
 ```{r setup, include=FALSE}
 library(tidyverse)
@@ -26,4 +21,21 @@ weather_df |>
   count(name)
 ```
 
+```{r fit_weather_model}
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp)
+
+weather_fit =
+  lm(tmax ~ tmin + prcp, data = central_park_df)
+
+weather_fit |>
+  broom::glance() |>
+  select(r.squared)
+
+weather_fit |>
+  broom::tidy() |>
+  select(term, estimate)
+```
 ## Problem 3
