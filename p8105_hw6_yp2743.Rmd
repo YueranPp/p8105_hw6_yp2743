@@ -144,6 +144,22 @@ weather_fit |>
 weather_fit |>
   broom::tidy() |>
   select(term, estimate)
+
+```
+
+```{r}
+fit_statistics = function(fit) {
+  slopes = broom::tidy(fit) |>
+    select(term, estimate) |>
+    pivot_wider(names_from = term, values_from = estimate)
+
+  tibble(
+    r_squared = broom::glance(fit)$r.squared,
+    beta_ratio = slopes$tmin / slopes$prcp
+  )
+}
+
+original_weather = fit_statistics(weather_fit)
 ```
 
 
@@ -201,4 +217,97 @@ weather_intervals |>
 
 R-squared had a single peak near `r round(median(boot_results$r_squared), 2)` with little variation across samples. The slope ratio was negative in `r round(100 * mean(boot_results$beta_ratio < 0), 1)`% of samples, but a few estimates extended far into both tails. When the precipitation coefficient approached zero, dividing by it gave a large ratio in absolute value. The percentile intervals in the table use all 5,000 estimates, including those outside the plotted range.
 
-## Problem 3
+## Problem 3 Predicting birthweight
+
+#### Data and model choice
+
+I checked the data for missing values and converted infant sex, parental race, and malformation status to categorical variables. I retained the measurement units in the source data, including grams for birthweight. [Course birthweight data](https://p8105.com/data/birthweight.csv)
+
+```{r birthweight_data}
+birth_df =
+  read_csv("data/birthweight.csv", show_col_types = FALSE) |>
+  mutate(
+    babysex = factor(babysex, levels = c(1, 2), labels = c("Male", "Female")),
+    frace = factor(frace, levels = c(1, 2, 3, 4, 8, 9),
+                   labels = c("White", "Black", "Asian", "Puerto Rican", "Other", "Unknown")),
+    mrace = factor(mrace, levels = c(1, 2, 3, 4, 8),
+                   labels = c("White", "Black", "Asian", "Puerto Rican", "Other")),
+    malform = factor(malform, levels = c(0, 1), labels = c("Absent", "Present"))
+  )
+
+missing_values = sum(is.na(birth_df))
+```
+
+The data contained `r nrow(birth_df)` births, `r ncol(birth_df)` variables, and `r missing_values` missing values after recoding. I proposed an additive model with head circumference, length, gestational age, and infant sex. Head circumference and length measure different aspects of size at delivery. Gestational age measures time available for growth, and the sex term allows the expected weight to differ at a given size and gestational age. I chose these predictors before comparing prediction errors. This model is intended for prediction at delivery, when the measurements are available.
+
+```{r proposed_model}
+proposed_formula = bwt ~ bhead + blength + gaweeks + babysex
+birth_fit = lm(proposed_formula, data = birth_df)
+
+birth_fit |>
+  broom::tidy() |>
+  select(term, estimate, std.error) |>
+  knitr::kable(digits = 2, col.names = c("Term", "Estimate (g)", "Standard error (g)"))
+```
+
+### Residuals versus fitted values
+
+```{r birthweight_residuals}
+birth_diagnostics =
+  birth_df |>
+  modelr::add_predictions(birth_fit) |>
+  modelr::add_residuals(birth_fit)
+
+birth_diagnostics |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_point(alpha = 0.25, color = "steelblue4") +
+  labs(title = "Residuals from the proposed birthweight model",
+       x = "Fitted birthweight (g)", y = "Observed minus fitted birthweight (g)") +
+  theme_minimal()
+```
+
+Over the densely populated middle of the plot, residuals fall on both sides of zero. Their spread is somewhat larger toward the high end of the fitted range. The lowest fitted value is `r round(min(birth_diagnostics$pred))` g, an implausible prediction with a large positive residual. This case illustrates a limitation of the additive linear model at extreme measurements.
+
+### Prediction error on held-out births
+
+I compared three models on the same 100 Monte Carlo splits, using 80% of births for training and 20% for testing on each split. I calculated the root mean squared error (RMSE) in grams on each test set. The three-way formula includes all main effects, all three two-way interactions, and the three-way interaction.
+
+```{r birthweight_validation}
+set.seed(1)
+
+cv_results =
+  modelr::crossv_mc(birth_df, n = 100, test = 0.2) |>
+  mutate(
+    proposed = map(train, function(df) lm(proposed_formula, data = df)),
+    length_gestation = map(train, function(df) lm(bwt ~ blength + gaweeks, data = df)),
+    three_way = map(train, function(df) lm(bwt ~ bhead * blength * babysex, data = df))
+  ) |>
+  mutate(
+    Proposed = map2_dbl(proposed, test, modelr::rmse),
+    `Length + gestation` = map2_dbl(length_gestation, test, modelr::rmse),
+    `Three-way interaction` = map2_dbl(three_way, test, modelr::rmse)
+  ) |>
+  select(.id, Proposed, `Length + gestation`, `Three-way interaction`) |>
+  pivot_longer(-.id, names_to = "model", values_to = "rmse")
+
+cv_summary =
+  cv_results |>
+  group_by(model) |>
+  summarize(mean_rmse = mean(rmse), sd_rmse = sd(rmse)) |>
+  arrange(mean_rmse)
+
+cv_summary |>
+  knitr::kable(digits = 1, col.names = c("Model", "Mean test RMSE (g)", "SD across splits (g)"))
+```
+
+```{r birthweight_cv_plot}
+cv_results |>
+  ggplot(aes(x = fct_reorder(model, rmse), y = rmse)) +
+  geom_boxplot(fill = "lightblue") +
+  labs(title = "Birthweight prediction error across 100 test sets",
+       x = NULL, y = "Test RMSE (g)") +
+  theme_minimal()
+```
+
+The `r tolower(cv_summary$model[1])` model had the lowest mean test RMSE (`r round(cv_summary$mean_rmse[1], 1)` g), followed by the `r tolower(cv_summary$model[2])` model (`r round(cv_summary$mean_rmse[2], 1)` g). The `r tolower(cv_summary$model[3])` model had the highest mean error (`r round(cv_summary$mean_rmse[3], 1)` g). The two best-performing models differed by about `r round(cv_summary$mean_rmse[2] - cv_summary$mean_rmse[1], 1)` g on average. Both predicted held-out birthweights more accurately than the two-predictor model.
