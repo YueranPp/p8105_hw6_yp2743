@@ -13,7 +13,8 @@ knitr::opts_chunk$set(fig.width = 7, fig.height = 4, dpi = 120)
 
 ## Problem 1
 
-I defined a case as solved if the recorded disposition was “Closed by arrest.” Both “Open/No arrest” and “Closed without arrest” counted as unresolved. I excluded the four city–state pairs specified in the assignment and kept Black and White victims with a known age and recorded sex of Female or Male. I used Female as the reference category for the male-to-female comparison. [Data and collection methods from The Washington Post](https://github.com/washingtonpost/data-homicides)
+Method following (https://github.com/washingtonpost/data-homicides)
+Solved case was defined as any recorded disposition with “Closed by arrest” only. Both “Open/No arrest” and “Closed without arrest” counted as unresolved. The four city–state pairs specified has been excluded. Black and White victims with a known age and recorded sex of Female or Male those characteristics are kept. Female was the reference category for the sex covariate. 
 
 ```{r clean_homicides}
 homicide_df =
@@ -39,7 +40,7 @@ homicide_df =
 
 ### Baltimore
 
-I fitted a logistic regression of case resolution on victim age, sex, and race. I calculated a 95% Wald interval on the log-odds scale and exponentiated its endpoints. The same function extracts the male-to-female odds ratio from each city's model.
+A logistic regression of case resolution on victim age, sex, and race was fitted. 95% Wald confidence interval was thus constructed on the log-odds scale and exponentiated accordingly to obtain Male-to-female odds ratio from each city's model.
 
 ```{r baltimore_model}
 baltimore_df = homicide_df |> filter(city_state == "Baltimore, MD")
@@ -116,6 +117,8 @@ city_results |>
   knitr::kable(digits = 3, col.names = c("City", "Adjusted OR", "Lower 95% CI", "Upper 95% CI"))
 ```
 
+</details>
+
 ## Problem 2
 
 ```{r inspect_weather}
@@ -142,4 +145,24 @@ weather_fit |>
   broom::tidy() |>
   select(term, estimate)
 ```
+
+
+Across `r nrow(central_park_df)` days, the fitted model had an R-squared of `r round(original_weather$r_squared, 3)` and a slope ratio of `r round(original_weather$beta_ratio, 1)`.
+
+```{r bootstrap_weather}
+fit_one_sample = function(sample_df) {
+  fit = lm(tmax ~ tmin + prcp, data = sample_df)
+  fit_statistics(fit)
+}
+
+set.seed(1)
+
+boot_results =
+  central_park_df |>
+  modelr::bootstrap(n = 5000) |>
+  mutate(estimates = map(strap, fit_one_sample)) |>
+  select(.id, estimates) |>
+  unnest(estimates)
+```
+
 ## Problem 3
