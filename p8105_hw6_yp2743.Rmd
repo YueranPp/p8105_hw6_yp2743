@@ -14,7 +14,7 @@ knitr::opts_chunk$set(fig.width = 7, fig.height = 4, dpi = 120)
 ## Problem 1
 
 Method following (https://github.com/washingtonpost/data-homicides)
-Solved case was defined as any recorded disposition with “Closed by arrest” only. Both “Open/No arrest” and “Closed without arrest” counted as unresolved. The four city–state pairs specified has been excluded. Black and White victims with a known age and recorded sex of Female or Male those characteristics are kept. Female was the reference category for the sex covariate. 
+Solved case was defined as any recorded disposition with “Closed by arrest” only. Both “Open/No arrest” and “Closed without arrest” counted as unresolved. The four city–state pairs (Dallas, TX, Phoenix, AZ, and Kansas City, MO) has been excluded, as their records did not include victim race.  Tulsa, AL was excluded because it was an erroneous city–state entry. Black and White victims with a known age and recorded sex of Female or Male those characteristics are kept. Female was the reference category for the sex covariate. 
 
 ```{r clean_homicides}
 homicide_df =
@@ -182,7 +182,7 @@ boot_results =
 ```
 
 
-I sampled `r nrow(central_park_df)` whole days with replacement in each of 5,000 bootstrap samples. I refitted the model and saved both statistics from each fit.
+I sampled `r nrow(central_park_df)` whole days with replacement in each of 5,000 bootstrap samples. 
 
 ```{r bootstrap_plots}
 boot_results |>
@@ -221,7 +221,7 @@ R-squared had a single peak near `r round(median(boot_results$r_squared), 2)` wi
 
 #### Data and model choice
 
-I checked the data for missing values and converted infant sex, parental race, and malformation status to categorical variables. I retained the measurement units in the source data, including grams for birthweight. [Course birthweight data](https://p8105.com/data/birthweight.csv)
+This step checked the data for missing values and converted infant sex, parental race, and malformation status to categorical variables. 
 
 ```{r birthweight_data}
 birth_df =
@@ -238,7 +238,8 @@ birth_df =
 missing_values = sum(is.na(birth_df))
 ```
 
-The data contained `r nrow(birth_df)` births, `r ncol(birth_df)` variables, and `r missing_values` missing values after recoding. I proposed an additive model with head circumference, length, gestational age, and infant sex. Head circumference and length measure different aspects of size at delivery. Gestational age measures time available for growth, and the sex term allows the expected weight to differ at a given size and gestational age. I chose these predictors before comparing prediction errors. This model is intended for prediction at delivery, when the measurements are available.
+The data contained `r nrow(birth_df)` births, `r ncol(birth_df)` variables, and `r missing_values` missing values after recoding. 
+The additive model include head circumference, length, gestational age, and infant sex to adjust for potential confounding/predictors. In this model, head circumference and length measure different aspects of size at delivery. Gestational age measures time available for growth, and the sex term allows the expected weight to differ at a given size and gestational age. 
 
 ```{r proposed_model}
 proposed_formula = bwt ~ bhead + blength + gaweeks + babysex
