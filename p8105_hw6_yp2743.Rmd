@@ -66,6 +66,56 @@ baltimore_result |>
 
 In Baltimore, the adjusted odds of closure by arrest for a homicide with a male victim were `r round(baltimore_result$odds_ratio, 3)` times those for a homicide with a female victim of the same age and race (95% CI `r round(baltimore_result$lower, 3)` to `r round(baltimore_result$upper, 3)`). This corresponds to approximately `r round(100 * (1 - baltimore_result$odds_ratio))`% lower odds.
 
+### City-specific comparisons
+
+```{r city_models}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    model = map(data, function(df) {
+      glm(solved ~ victim_age + victim_sex + victim_race,
+          data = df, family = binomial())
+    }),
+    result = map(model, get_male_or)
+  ) |>
+  select(city_state, result) |>
+  unnest(result) |>
+  arrange(odds_ratio)
+```
+
+```{r city_plot, fig.width=7.5, fig.height=10}
+city_plot_df =
+  city_results |>
+  mutate(city_state = fct_reorder(city_state, odds_ratio))
+
+city_bounds =
+  city_plot_df |>
+  pivot_longer(c(lower, upper), names_to = "bound", values_to = "endpoint")
+
+ggplot(city_plot_df, aes(x = city_state, y = odds_ratio)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_line(data = city_bounds, aes(y = endpoint, group = city_state)) +
+  geom_point(color = "steelblue4") +
+  coord_flip() +
+  labs(
+    title = "Case resolution for male versus female victims",
+    x = NULL, y = "Adjusted odds ratio (95% CI)",
+    caption = "Each city model adjusts for victim age and race."
+  ) +
+  theme_minimal()
+```
+
+The estimated odds ratio was below 1 in `r sum(city_results$odds_ratio < 1)` of `r nrow(city_results)` cities, and `r sum(city_results$upper < 1)` city-specific intervals lay entirely below 1. New York had the lowest estimate. Albuquerque had the highest estimate, but its wide interval included 1. These intervals describe uncertainty within each city and do not test differences between cities.
+
+<details>
+<summary>Adjusted odds ratios and 95% intervals for all cities</summary>
+
+```{r city_table}
+city_results |>
+  knitr::kable(digits = 3, col.names = c("City", "Adjusted OR", "Lower 95% CI", "Upper 95% CI"))
+```
+
 ## Problem 2
 
 ```{r inspect_weather}
