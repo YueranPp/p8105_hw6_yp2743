@@ -8,9 +8,33 @@ output: github_document
 ```{r setup, include=FALSE}
 library(tidyverse)
 library(p8105.datasets)
+knitr::opts_chunk$set(fig.width = 7, fig.height = 4, dpi = 120)
 ```
 
 ## Problem 1
+
+```{r clean_homicides}
+homicide_df =
+  read_csv("data/homicide-data.csv", na = c("", "NA", "Unknown"),
+           show_col_types = FALSE) |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    solved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
+    victim_race %in% c("Black", "White"),
+    victim_sex %in% c("Female", "Male")
+  ) |>
+  drop_na(solved, victim_age) |>
+  mutate(
+    victim_sex = factor(victim_sex, levels = c("Female", "Male")),
+    victim_race = factor(victim_race, levels = c("White", "Black"))
+  ) |>
+  select(city_state, solved, victim_age, victim_sex, victim_race)
+```
+
 
 ## Problem 2
 
