@@ -165,4 +165,40 @@ boot_results =
   unnest(estimates)
 ```
 
+
+I sampled `r nrow(central_park_df)` whole days with replacement in each of 5,000 bootstrap samples. I refitted the model and saved both statistics from each fit.
+
+```{r bootstrap_plots}
+boot_results |>
+  ggplot(aes(x = r_squared)) +
+  geom_histogram(binwidth = 0.002, fill = "steelblue4", color = "white") +
+  labs(title = "Bootstrap distribution of R-squared",
+       x = "R-squared", y = "Bootstrap samples") +
+  theme_minimal()
+
+boot_results |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_histogram(binwidth = 200, fill = "steelblue4", color = "white") +
+  coord_cartesian(xlim = c(-6000, 6000)) +
+  labs(title = "Bootstrap distribution of the slope ratio",
+       x = "Slope for minimum temperature / slope for precipitation",
+       y = "Bootstrap samples",
+       caption = "Central range shown. Both tails continue beyond the displayed range.") +
+  theme_minimal()
+```
+
+```{r bootstrap_intervals}
+weather_intervals =
+  boot_results |>
+  pivot_longer(c(r_squared, beta_ratio), names_to = "quantity", values_to = "estimate") |>
+  group_by(quantity) |>
+  summarize(lower = quantile(estimate, 0.025),
+            upper = quantile(estimate, 0.975))
+
+weather_intervals |>
+  knitr::kable(digits = 4, col.names = c("Quantity", "2.5th percentile", "97.5th percentile"))
+```
+
+R-squared had a single peak near `r round(median(boot_results$r_squared), 2)` with little variation across samples. The slope ratio was negative in `r round(100 * mean(boot_results$beta_ratio < 0), 1)`% of samples, but a few estimates extended far into both tails. When the precipitation coefficient approached zero, dividing by it gave a large ratio in absolute value. The percentile intervals in the table use all 5,000 estimates, including those outside the plotted range.
+
 ## Problem 3
