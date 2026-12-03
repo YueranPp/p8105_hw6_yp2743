@@ -13,6 +13,8 @@ knitr::opts_chunk$set(fig.width = 7, fig.height = 4, dpi = 120)
 
 ## Problem 1
 
+I defined a case as solved if the recorded disposition was “Closed by arrest.” Both “Open/No arrest” and “Closed without arrest” counted as unresolved. I excluded the four city–state pairs specified in the assignment and kept Black and White victims with a known age and recorded sex of Female or Male. I used Female as the reference category for the male-to-female comparison. [Data and collection methods from The Washington Post](https://github.com/washingtonpost/data-homicides)
+
 ```{r clean_homicides}
 homicide_df =
   read_csv("data/homicide-data.csv", na = c("", "NA", "Unknown"),
@@ -35,6 +37,34 @@ homicide_df =
   select(city_state, solved, victim_age, victim_sex, victim_race)
 ```
 
+### Baltimore
+
+I fitted a logistic regression of case resolution on victim age, sex, and race. I calculated a 95% Wald interval on the log-odds scale and exponentiated its endpoints. The same function extracts the male-to-female odds ratio from each city's model.
+
+```{r baltimore_model}
+baltimore_df = homicide_df |> filter(city_state == "Baltimore, MD")
+
+baltimore_fit =
+  glm(solved ~ victim_age + victim_sex + victim_race,
+      data = baltimore_df, family = binomial())
+
+get_male_or = function(fit) {
+  broom::tidy(fit) |>
+    filter(term == "victim_sexMale") |>
+    summarize(
+      odds_ratio = exp(estimate),
+      lower = exp(estimate - 1.96 * std.error),
+      upper = exp(estimate + 1.96 * std.error)
+    )
+}
+
+baltimore_result = get_male_or(baltimore_fit)
+
+baltimore_result |>
+  knitr::kable(digits = 3, col.names = c("Adjusted OR", "Lower 95% CI", "Upper 95% CI"))
+```
+
+In Baltimore, the adjusted odds of closure by arrest for a homicide with a male victim were `r round(baltimore_result$odds_ratio, 3)` times those for a homicide with a female victim of the same age and race (95% CI `r round(baltimore_result$lower, 3)` to `r round(baltimore_result$upper, 3)`). This corresponds to approximately `r round(100 * (1 - baltimore_result$odds_ratio))`% lower odds.
 
 ## Problem 2
 
