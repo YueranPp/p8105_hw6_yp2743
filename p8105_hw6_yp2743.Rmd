@@ -322,4 +322,4 @@ cv_results |>
 The `r tolower(cv_summary$model[1])` model had the lowest mean test RMSE (`r round(cv_summary$mean_rmse[1], 1)` g), followed by the `r tolower(cv_summary$model[2])` model (`r round(cv_summary$mean_rmse[2], 1)` g). 
 The `r tolower(cv_summary$model[3])` model had the highest mean error (`r round(cv_summary$mean_rmse[3], 1)` g). 
 The two best-performing models differed by about `r round(cv_summary$mean_rmse[2] - cv_summary$mean_rmse[1], 1)` g on average. 
-Since the proposed model and the three-way interaction model both had lower average test RMSE than the model using only birth length and gestational age. Both models in comparison predict birthweights more accurately(fit better) than the two-predictor/ main-effect model.
+The proposed model and the three-way interaction model both had lower average test RMSE than the model using only birth length and gestational age. Thus, both my proposed model and the three-way interaction model predict birthweights more accurately than the two-predictor/ main-effect model.
