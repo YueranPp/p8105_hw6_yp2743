@@ -1,0 +1,314 @@
+---
+title: "p8105_hw6_yp2743"
+author: "Yueran Pan"
+date: "2026-12-02"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(p8105.datasets)
+knitr::opts_chunk$set(fig.width = 7, fig.height = 4, dpi = 120)
+```
+
+## Problem 1
+
+Method following (https://github.com/washingtonpost/data-homicides)
+Solved case was defined as any recorded disposition with “Closed by arrest” only. Both “Open/No arrest” and “Closed without arrest” counted as unresolved. The four city–state pairs (Dallas, TX, Phoenix, AZ, and Kansas City, MO) has been excluded, as their records did not include victim race.  Tulsa, AL was excluded because it was an erroneous city–state entry. Black and White victims with a known age and recorded sex of Female or Male those characteristics are kept. Female was the reference category for the sex covariate. 
+
+```{r clean_homicides}
+homicide_df =
+  read_csv("data/homicide-data.csv", na = c("", "NA", "Unknown"),
+           show_col_types = FALSE) |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    solved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
+    victim_race %in% c("Black", "White"),
+    victim_sex %in% c("Female", "Male")
+  ) |>
+  drop_na(solved, victim_age) |>
+  mutate(
+    victim_sex = factor(victim_sex, levels = c("Female", "Male")),
+    victim_race = factor(victim_race, levels = c("White", "Black"))
+  ) |>
+  select(city_state, solved, victim_age, victim_sex, victim_race)
+```
+
+### Baltimore
+
+A logistic regression of case resolution on victim age, sex, and race was fitted. 95% Wald confidence interval was thus constructed on the log-odds scale and exponentiated accordingly to obtain Male-to-female odds ratio from each city's model.
+
+```{r baltimore_model}
+baltimore_df = homicide_df |> filter(city_state == "Baltimore, MD")
+
+baltimore_fit =
+  glm(solved ~ victim_age + victim_sex + victim_race,
+      data = baltimore_df, family = binomial())
+
+get_male_or = function(fit) {
+  broom::tidy(fit) |>
+    filter(term == "victim_sexMale") |>
+    summarize(
+      odds_ratio = exp(estimate),
+      lower = exp(estimate - 1.96 * std.error),
+      upper = exp(estimate + 1.96 * std.error)
+    )
+}
+
+baltimore_result = get_male_or(baltimore_fit)
+
+baltimore_result |>
+  knitr::kable(digits = 3, col.names = c("Adjusted OR", "Lower 95% CI", "Upper 95% CI"))
+```
+
+In Baltimore, the adjusted odds of closure by arrest for a homicide with a male victim were `r round(baltimore_result$odds_ratio, 3)` times those for a homicide with a female victim of the same age and race (95% CI `r round(baltimore_result$lower, 3)` to `r round(baltimore_result$upper, 3)`). This corresponds to approximately `r round(100 * (1 - baltimore_result$odds_ratio))`% lower odds.
+
+### City-specific comparisons
+
+```{r city_models}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    model = map(data, function(df) {
+      glm(solved ~ victim_age + victim_sex + victim_race,
+          data = df, family = binomial())
+    }),
+    result = map(model, get_male_or)
+  ) |>
+  select(city_state, result) |>
+  unnest(result) |>
+  arrange(odds_ratio)
+```
+
+```{r city_plot, fig.width=7.5, fig.height=10}
+city_plot_df =
+  city_results |>
+  mutate(city_state = fct_reorder(city_state, odds_ratio))
+
+city_bounds =
+  city_plot_df |>
+  pivot_longer(c(lower, upper), names_to = "bound", values_to = "endpoint")
+
+ggplot(city_plot_df, aes(x = city_state, y = odds_ratio)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_line(data = city_bounds, aes(y = endpoint, group = city_state)) +
+  geom_point(color = "steelblue4") +
+  coord_flip() +
+  labs(
+    title = "Case resolution for male versus female victims",
+    x = NULL, y = "Adjusted odds ratio (95% CI)",
+    caption = "Each city model adjusts for victim age and race."
+  ) +
+  theme_minimal()
+```
+
+The estimated odds ratio was below 1 in `r sum(city_results$odds_ratio < 1)` of `r nrow(city_results)` cities, and `r sum(city_results$upper < 1)` city-specific intervals lay entirely below 1. New York had the lowest estimate. Albuquerque had the highest estimate, but its wide interval included 1. These intervals describe uncertainty within each city and do not test differences between cities.
+
+<details>
+<summary>Adjusted odds ratios and 95% intervals for all cities</summary>
+
+```{r city_table}
+city_results |>
+  knitr::kable(digits = 3, col.names = c("City", "Adjusted OR", "Lower 95% CI", "Upper 95% CI"))
+```
+
+</details>
+
+## Problem 2
+
+```{r inspect_weather}
+data("weather_df")
+
+weather_df |>
+  count(name)
+```
+
+```{r fit_weather_model}
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp)
+
+weather_fit =
+  lm(tmax ~ tmin + prcp, data = central_park_df)
+
+weather_fit |>
+  broom::glance() |>
+  select(r.squared)
+
+weather_fit |>
+  broom::tidy() |>
+  select(term, estimate)
+
+```
+
+```{r}
+fit_statistics = function(fit) {
+  slopes = broom::tidy(fit) |>
+    select(term, estimate) |>
+    pivot_wider(names_from = term, values_from = estimate)
+
+  tibble(
+    r_squared = broom::glance(fit)$r.squared,
+    beta_ratio = slopes$tmin / slopes$prcp
+  )
+}
+
+original_weather = fit_statistics(weather_fit)
+```
+
+
+Across `r nrow(central_park_df)` days, the fitted model had an R-squared of `r round(original_weather$r_squared, 3)` and a slope ratio of `r round(original_weather$beta_ratio, 1)`.
+
+```{r bootstrap_weather}
+fit_one_sample = function(sample_df) {
+  fit = lm(tmax ~ tmin + prcp, data = sample_df)
+  fit_statistics(fit)
+}
+
+set.seed(1)
+
+boot_results =
+  central_park_df |>
+  modelr::bootstrap(n = 5000) |>
+  mutate(estimates = map(strap, fit_one_sample)) |>
+  select(.id, estimates) |>
+  unnest(estimates)
+```
+
+
+I sampled `r nrow(central_park_df)` whole days with replacement in each of 5,000 bootstrap samples. 
+
+```{r bootstrap_plots}
+boot_results |>
+  ggplot(aes(x = r_squared)) +
+  geom_histogram(binwidth = 0.002, fill = "steelblue4", color = "white") +
+  labs(title = "Bootstrap distribution of R-squared",
+       x = "R-squared", y = "Bootstrap samples") +
+  theme_minimal()
+
+boot_results |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_histogram(binwidth = 200, fill = "steelblue4", color = "white") +
+  coord_cartesian(xlim = c(-6000, 6000)) +
+  labs(title = "Bootstrap distribution of the slope ratio",
+       x = "Slope for minimum temperature / slope for precipitation",
+       y = "Bootstrap samples",
+       caption = "Central range shown. Both tails continue beyond the displayed range.") +
+  theme_minimal()
+```
+
+```{r bootstrap_intervals}
+weather_intervals =
+  boot_results |>
+  pivot_longer(c(r_squared, beta_ratio), names_to = "quantity", values_to = "estimate") |>
+  group_by(quantity) |>
+  summarize(lower = quantile(estimate, 0.025),
+            upper = quantile(estimate, 0.975))
+
+weather_intervals |>
+  knitr::kable(digits = 4, col.names = c("Quantity", "2.5th percentile", "97.5th percentile"))
+```
+
+R-squared had a single peak near `r round(median(boot_results$r_squared), 2)` with little variation across samples. The slope ratio was negative in `r round(100 * mean(boot_results$beta_ratio < 0), 1)`% of samples, but a few estimates extended far into both tails. When the precipitation coefficient approached zero, dividing by it gave a large ratio in absolute value. The percentile intervals in the table use all 5,000 estimates, including those outside the plotted range.
+
+## Problem 3 Predicting birthweight
+
+#### Data and model choice
+
+This step checked the data for missing values and converted infant sex, parental race, and malformation status to categorical variables. 
+
+```{r birthweight_data}
+birth_df =
+  read_csv("data/birthweight.csv", show_col_types = FALSE) |>
+  mutate(
+    babysex = factor(babysex, levels = c(1, 2), labels = c("Male", "Female")),
+    frace = factor(frace, levels = c(1, 2, 3, 4, 8, 9),
+                   labels = c("White", "Black", "Asian", "Puerto Rican", "Other", "Unknown")),
+    mrace = factor(mrace, levels = c(1, 2, 3, 4, 8),
+                   labels = c("White", "Black", "Asian", "Puerto Rican", "Other")),
+    malform = factor(malform, levels = c(0, 1), labels = c("Absent", "Present"))
+  )
+
+missing_values = sum(is.na(birth_df))
+```
+
+The data contained `r nrow(birth_df)` births, `r ncol(birth_df)` variables, and `r missing_values` missing values after recoding. 
+The additive model include head circumference, length, gestational age, and infant sex to adjust for potential confounding/predictors. In this model, head circumference and length measure different aspects of size at delivery. Gestational age measures time available for growth, and the sex term allows the expected weight to differ at a given size and gestational age. 
+
+```{r proposed_model}
+proposed_formula = bwt ~ bhead + blength + gaweeks + babysex
+birth_fit = lm(proposed_formula, data = birth_df)
+
+birth_fit |>
+  broom::tidy() |>
+  select(term, estimate, std.error) |>
+  knitr::kable(digits = 2, col.names = c("Term", "Estimate (g)", "Standard error (g)"))
+```
+
+### Residuals versus fitted values
+
+```{r birthweight_residuals}
+birth_diagnostics =
+  birth_df |>
+  modelr::add_predictions(birth_fit) |>
+  modelr::add_residuals(birth_fit)
+
+birth_diagnostics |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_point(alpha = 0.25, color = "steelblue4") +
+  labs(title = "Residuals from the proposed birthweight model",
+       x = "Fitted birthweight (g)", y = "Observed minus fitted birthweight (g)") +
+  theme_minimal()
+```
+
+Over the densely populated middle of the plot, residuals fall on both sides of zero. Their spread is somewhat larger toward the high end of the fitted range. The lowest fitted value is `r round(min(birth_diagnostics$pred))` g, an implausible prediction with a large positive residual. This case illustrates a limitation of the additive linear model at extreme measurements.
+
+### Prediction error on held-out births
+
+I compared three models on the same 100 Monte Carlo splits, using 80% of births for training and 20% for testing on each split. I calculated the root mean squared error (RMSE) in grams on each test set. The three-way formula includes all main effects, all three two-way interactions, and the three-way interaction.
+
+```{r birthweight_validation}
+set.seed(1)
+
+cv_results =
+  modelr::crossv_mc(birth_df, n = 100, test = 0.2) |>
+  mutate(
+    proposed = map(train, function(df) lm(proposed_formula, data = df)),
+    length_gestation = map(train, function(df) lm(bwt ~ blength + gaweeks, data = df)),
+    three_way = map(train, function(df) lm(bwt ~ bhead * blength * babysex, data = df))
+  ) |>
+  mutate(
+    Proposed = map2_dbl(proposed, test, modelr::rmse),
+    `Length + gestation` = map2_dbl(length_gestation, test, modelr::rmse),
+    `Three-way interaction` = map2_dbl(three_way, test, modelr::rmse)
+  ) |>
+  select(.id, Proposed, `Length + gestation`, `Three-way interaction`) |>
+  pivot_longer(-.id, names_to = "model", values_to = "rmse")
+
+cv_summary =
+  cv_results |>
+  group_by(model) |>
+  summarize(mean_rmse = mean(rmse), sd_rmse = sd(rmse)) |>
+  arrange(mean_rmse)
+
+cv_summary |>
+  knitr::kable(digits = 1, col.names = c("Model", "Mean test RMSE (g)", "SD across splits (g)"))
+```
+
+```{r birthweight_cv_plot}
+cv_results |>
+  ggplot(aes(x = fct_reorder(model, rmse), y = rmse)) +
+  geom_boxplot(fill = "lightblue") +
+  labs(title = "Birthweight prediction error across 100 test sets",
+       x = NULL, y = "Test RMSE (g)") +
+  theme_minimal()
+```
+
+The `r tolower(cv_summary$model[1])` model had the lowest mean test RMSE (`r round(cv_summary$mean_rmse[1], 1)` g), followed by the `r tolower(cv_summary$model[2])` model (`r round(cv_summary$mean_rmse[2], 1)` g). The `r tolower(cv_summary$model[3])` model had the highest mean error (`r round(cv_summary$mean_rmse[3], 1)` g). The two best-performing models differed by about `r round(cv_summary$mean_rmse[2] - cv_summary$mean_rmse[1], 1)` g on average. Both predicted held-out birthweights more accurately than the two-predictor model.
